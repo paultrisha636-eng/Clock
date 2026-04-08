@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CHRONO-X9 // HUD Clock</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body { background: #020408; }
+
+    .scene {
+      min-height: 100vh;
+      background: #020408;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1rem;
+      position: relative;
+      overflow: hidden;
+      font-family: 'Share Tech Mono', monospace;
+    }
+
+    /* Scrolling grid background */
+    .grid-bg {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,255,140,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,255,140,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      animation: gridshift 20s linear infinite;
+    }
+    @keyframes gridshift {
+      0%   { background-position: 0 0; }
+      100% { background-position: 40px 40px; }
+    }
+
+    /* Scanline sweep */
+    .scan-line {
+      position: absolute;
+      width: 100%; height: 2px;
+      background: linear-gradient(90deg, transparent, rgba(0,255,140,0.15), transparent);
+      animation: scan 6s linear infinite;
+      pointer-events: none;
+    }
+    @keyframes scan { 0% { top: -2px; } 100% { top: 100%; } }
+
+    /* Main HUD frame */
+    .hud-frame {
+      position: relative;
+      width: 100%; max-width: 620px;
+      background: rgba(0,8,4,0.92);
+      border: 1px solid rgba(0,255,140,0.25);
+      padding: 2.5rem 2.5rem 2rem;
+      clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 24px 100%, 0 calc(100% - 24px));
+    }
+    .hud-frame::before {
+      content: '';
+      position: absolute; inset: 0;
+      clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 24px 100%, 0 calc(100% - 24px));
+      background: linear-gradient(135deg, rgba(0,255,140,0.04) 0%, transparent 50%);
+      pointer-events: none;
+    }
+
+    /* Corner accents */
+    .corner { position: absolute; width: 14px; height: 14px; }
+    .corner-tl { top: 0; left: 0; border-top: 2px solid #00ff8c; border-left: 2px solid #00ff8c; }
+    .corner-tr { top: 0; right: 0; border-top: 2px solid #00ff8c; border-right: 2px solid #00ff8c; }
+    .corner-bl { bottom: 0; left: 0; border-bottom: 2px solid #00ff8c; border-left: 2px solid #00ff8c; }
+    .corner-br { bottom: 0; right: 0; border-bottom: 2px solid #00ff8c; border-right: 2px solid #00ff8c; }
+
+    /* Top bar */
+    .hud-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 2rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid rgba(0,255,140,0.12);
+    }
+    .system-id {
+      font-family: 'Orbitron', monospace;
+      font-size: 9px; font-weight: 600;
+      color: rgba(0,255,140,0.4);
+      letter-spacing: 0.25em;
+    }
+
+    /* Status dots */
+    .status-dots { display: flex; gap: 6px; align-items: center; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; }
+    .dot-g { background: #00ff8c; animation: blink 2s ease-in-out infinite; }
+    .dot-y { background: #ffcc00; animation: blink 2s ease-in-out infinite 0.4s; }
+    .dot-r { background: #ff3c5a; animation: blink 2s ease-in-out infinite 0.8s; }
+    @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    /* Signal bars */
+    .signal-bar { display: flex; align-items: flex-end; gap: 2px; }
+    .sig { width: 3px; background: rgba(0,255,140,0.8); border-radius: 1px; }
+    .sig:nth-child(1) { height: 4px; }
+    .sig:nth-child(2) { height: 7px; }
+    .sig:nth-child(3) { height: 10px; }
+    .sig:nth-child(4) { height: 13px; opacity: 0.3; animation: sigpulse 1.5s ease-in-out infinite; }
+    @keyframes sigpulse { 0%,100% { opacity: 0.3; } 50% { opacity: 1; } }
+
+    /* Main time */
+    .main-time-block { text-align: center; margin-bottom: 1.75rem; }
+    .time-label {
+      font-family: 'Orbitron', monospace;
+      font-size: 9px; font-weight: 400;
+      color: rgba(0,255,140,0.35);
+      letter-spacing: 0.3em;
+      margin-bottom: 0.6rem;
+    }
+    #watch {
+      font-family: 'Orbitron', monospace;
+      font-weight: 900;
+      font-size: clamp(3.2rem, 13vw, 6rem);
+      color: #00ff8c;
+      letter-spacing: 0.06em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      text-shadow: 0 0 20px rgba(0,255,140,0.4), 0 0 60px rgba(0,255,140,0.15);
+      display: block;
+    }
+    .colon-blink { animation: colonpulse 1s step-end infinite; }
+    @keyframes colonpulse { 0%,100% { opacity: 1; } 50% { opacity: 0.15; } }
+
+    /* Progress bars */
+    .progress-section { margin-bottom: 1.75rem; }
+    .prog-label {
+      display: flex; justify-content: space-between;
+      font-size: 9px; color: rgba(0,255,140,0.3);
+      letter-spacing: 0.15em; margin-bottom: 5px;
+    }
+    .prog-track {
+      height: 4px;
+      background: rgba(0,255,140,0.07);
+      border: 0.5px solid rgba(0,255,140,0.12);
+      position: relative; overflow: hidden;
+    }
+    .prog-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #003a20, #00ff8c);
+      transition: width 0.95s linear;
+      position: relative;
+    }
+    .prog-fill::after {
+      content: '';
+      position: absolute; right: 0; top: 0; bottom: 0; width: 3px;
+      background: #00ff8c;
+      box-shadow: 0 0 6px #00ff8c;
+    }
+    .minute-fill {
+      background: linear-gradient(90deg, #001a3a, #00cfff);
+      transition: width 1s linear;
+    }
+    .minute-fill::after { background: #00cfff; box-shadow: 0 0 6px #00cfff; }
+
+    /* Data grid */
+    .data-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 1.5rem;
+    }
+    .data-cell {
+      background: rgba(0,255,140,0.03);
+      border: 0.5px solid rgba(0,255,140,0.1);
+      padding: 10px 12px;
+      position: relative;
+      clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+    }
+    .data-cell::before {
+      content: '';
+      position: absolute; top: 0; right: 0;
+      width: 0; height: 0;
+      border-top: 8px solid rgba(0,255,140,0.2);
+      border-left: 8px solid transparent;
+    }
+    .cell-label {
+      font-size: 8px; letter-spacing: 0.2em;
+      color: rgba(0,255,140,0.25);
+      margin-bottom: 5px; display: block;
+      font-family: 'Orbitron', monospace;
+    }
+    .cell-value {
+      font-family: 'Orbitron', monospace;
+      font-size: 13px; font-weight: 700;
+      color: rgba(0,255,140,0.85);
+      letter-spacing: 0.05em;
+    }
+
+    /* Bottom bar */
+    .hud-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 0.75rem;
+      border-top: 1px solid rgba(0,255,140,0.08);
+      flex-wrap: wrap; gap: 8px;
+    }
+    .tz-display {
+      font-size: 10px; letter-spacing: 0.12em;
+      color: rgba(0,255,140,0.4);
+      display: flex; align-items: center; gap: 8px;
+    }
+    .tz-icon {
+      width: 8px; height: 8px; border-radius: 50%;
+      border: 1px solid rgba(0,255,140,0.4);
+      position: relative; display: inline-block;
+    }
+    .tz-icon::after {
+      content: '';
+      position: absolute;
+      top: 50%; left: 50%; transform: translate(-50%,-50%);
+      width: 3px; height: 3px; border-radius: 50%;
+      background: rgba(0,255,140,0.6);
+    }
+    .uptime {
+      font-size: 9px; letter-spacing: 0.12em;
+      color: rgba(255,60,90,0.5);
+    }
+
+    /* Screen flicker */
+    .flicker { animation: flicker 8s ease-in-out infinite; }
+    @keyframes flicker {
+      0%,95%,100% { opacity: 1; }
+      96% { opacity: 0.7; }
+      97% { opacity: 1; }
+      98% { opacity: 0.5; }
+      99% { opacity: 1; }
+    }
+
+    @media (max-width: 480px) {
+      .hud-frame { padding: 1.75rem 1.25rem 1.5rem; }
+      .data-grid  { gap: 6px; }
+      .cell-value { font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="scene">
+    <div class="grid-bg"></div>
+    <div class="scan-line"></div>
+
+    <div class="hud-frame flicker">
+      <div class="corner corner-tl"></div>
+      <div class="corner corner-tr"></div>
+      <div class="corner corner-bl"></div>
+      <div class="corner corner-br"></div>
+
+      <div class="hud-top-bar">
+        <span class="system-id">SYS // CHRONO-X9</span>
+        <div style="display:flex;align-items:center;gap:14px">
+          <div class="signal-bar">
+            <div class="sig"></div><div class="sig"></div>
+            <div class="sig"></div><div class="sig"></div>
+          </div>
+          <div class="status-dots">
+            <div class="dot dot-g"></div>
+            <div class="dot dot-y"></div>
+            <div class="dot dot-r"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="main-time-block">
+        <div class="time-label">// SYSTEM TIME //</div>
+        <h1 id="watch">
+          <span id="hh">00</span><span class="colon-blink">:</span><span id="mm">00</span><span class="colon-blink">:</span><span id="ss">00</span>
+        </h1>
+      </div>
+
+      <div class="progress-section">
+        <div class="prog-label">
+          <span>SEC</span>
+          <span id="sec-pct">0%</span>
+        </div>
+        <div class="prog-track">
+          <div class="prog-fill" id="sec-bar" style="width:0%"></div>
+        </div>
+
+        <div class="prog-label" style="margin-top:8px">
+          <span>MIN</span>
+          <span id="min-pct">0%</span>
+        </div>
+        <div class="prog-track">
+          <div class="prog-fill minute-fill" id="min-bar" style="width:0%"></div>
+        </div>
+      </div>
+
+      <div class="data-grid">
+        <div class="data-cell">
+          <span class="cell-label">DAY</span>
+          <span class="cell-value" id="g-day">—</span>
+        </div>
+        <div class="data-cell">
+          <span class="cell-label">DATE</span>
+          <span class="cell-value" id="g-date">—</span>
+        </div>
+        <div class="data-cell">
+          <span class="cell-label">MONTH</span>
+          <span class="cell-value" id="g-month">—</span>
+        </div>
+        <div class="data-cell">
+          <span class="cell-label">YEAR</span>
+          <span class="cell-value" id="g-year">—</span>
+        </div>
+        <div class="data-cell">
+          <span class="cell-label">CYCLE</span>
+          <span class="cell-value" id="g-ampm">—</span>
+        </div>
+        <div class="data-cell">
+          <span class="cell-label">MS</span>
+          <span class="cell-value" id="g-ms">—</span>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="tz-display">
+          <span class="tz-icon"></span>
+          <span id="tz-text">LOADING...</span>
+        </div>
+        <div class="uptime">&#9679; ONLINE</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Your original JS file -->
+  <script src="index.js"></script>
+
+  <script>
+    const days3   = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
+    const months3 = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+
+    function tick() {
+      const now = new Date();
+      const h = now.getHours(), m = now.getMinutes(),
+            s = now.getSeconds(), ms = now.getMilliseconds();
+
+      document.getElementById('hh').textContent = String(h).padStart(2,'0');
+      document.getElementById('mm').textContent = String(m).padStart(2,'0');
+      document.getElementById('ss').textContent = String(s).padStart(2,'0');
+
+      const secPct = Math.round((s / 59) * 100);
+      document.getElementById('sec-bar').style.width = secPct + '%';
+      document.getElementById('sec-pct').textContent = secPct + '%';
+
+      const minPct = Math.round((m / 59) * 100);
+      document.getElementById('min-bar').style.width = minPct + '%';
+      document.getElementById('min-pct').textContent = minPct + '%';
+
+      document.getElementById('g-day').textContent   = days3[now.getDay()];
+      document.getElementById('g-date').textContent  = String(now.getDate()).padStart(2,'0');
+      document.getElementById('g-month').textContent = months3[now.getMonth()];
+      document.getElementById('g-year').textContent  = now.getFullYear();
+      document.getElementById('g-ampm').textContent  = h >= 12 ? 'PM' : 'AM';
+      document.getElementById('g-ms').textContent    = String(ms).padStart(3,'0');
+
+      const tz = document.getElementById('tz-text');
+      if (tz) tz.textContent = Intl.DateTimeFormat().resolvedOptions().timeZone.toUpperCase();
+    }
+
+    tick();
+    setInterval(tick, 50);
+  </script>
+
+</body>
+</html>
